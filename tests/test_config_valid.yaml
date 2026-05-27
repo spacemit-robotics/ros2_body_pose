@@ -1,0 +1,11 @@
+model_path: /tmp/nonexistent_model.onnx
+test_image: /tmp/test.jpg
+label_file_path: assets/labels/coco.txt
+image_size: [640, 640]
+class: deploy.yolov8_pose.YOLOv8PoseDetector
+default_params:
+  conf_threshold: 0.25
+  iou_threshold: 0.45
+  num_threads: 4
+  providers:
+    - SpaceMITExecutionProvider

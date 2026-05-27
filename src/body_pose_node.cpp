@@ -37,6 +37,9 @@ class BodyPoseNode : public rclcpp::Node {
         std::string config_path = declare_parameter<std::string>("config_path", "");
         const bool lazy_load = declare_parameter<bool>("lazy_load", true);
         score_threshold_ = declare_parameter<double>("score_threshold", 0.25);
+        if (score_threshold_ < 0.0 || score_threshold_ > 1.0) {
+            throw std::runtime_error("score_threshold out of range, must be in [0, 1]");
+        }
         image_topic_ = declare_parameter<std::string>("image_topic", "/camera/image_raw");
         body_poses_topic_ =
             declare_parameter<std::string>("body_poses_topic", "/perception/body_poses");

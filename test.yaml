@@ -1,0 +1,32 @@
+module: middleware/ros2/perception/body_pose
+
+tests:
+  - name: body-pose-functional
+    description: Verify body_pose config errors, lazy_load startup, and body_poses topic (requires SDK staging build).
+    category: functional
+    scopes: [pr]
+    timeout_s: 300
+    workdir: sdk
+    command: |
+      cd middleware/ros2/perception
+      bash body_pose/tests/test_functional.sh
+
+  - name: body-pose-invalid-input
+    description: Reject invalid yaml, missing config, missing model, and out-of-range score_threshold.
+    category: functional
+    scopes: [pr]
+    timeout_s: 180
+    workdir: sdk
+    command: |
+      cd middleware/ros2/perception
+      bash body_pose/tests/test_invalid_input.sh
+
+  - name: body-pose-performance
+    description: Measure init time and first inference output latency with real model (thresholds 5s / 8s).
+    category: performance
+    scopes: [scheduled]
+    timeout_s: 300
+    workdir: sdk
+    command: |
+      cd middleware/ros2/perception
+      bash body_pose/tests/test_performance.sh

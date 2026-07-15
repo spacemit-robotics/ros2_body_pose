@@ -129,14 +129,14 @@ class BodyPoseNode : public rclcpp::Node {
 
         image_pub_->publish(img_msg);
 
-        std::vector<VisionServiceResult> results;
-        if (service_->InferImage(bgr, &results) != VISION_SERVICE_OK) {
+        VisionServiceResponse response;
+        if (service_->Infer(bgr, &response) != VISION_SERVICE_OK || !response.ok) {
             RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000, "infer failed: %s",
                                     service_->LastError().c_str());
             return;
         }
-        PublishBodyPoses(results, header);
-        PublishDebugImage(header, bgr);
+        PublishBodyPoses(response.results, header);
+        PublishDebugImage(header, bgr, response);
     }
 
     void OnImage(const sensor_msgs::msg::Image::SharedPtr msg) {
@@ -148,45 +148,46 @@ class BodyPoseNode : public rclcpp::Node {
             return;
         }
 
-        std::vector<VisionServiceResult> results;
-        if (service_->InferImage(bgr, &results) != VISION_SERVICE_OK) {
+        VisionServiceResponse response;
+        if (service_->Infer(bgr, &response) != VISION_SERVICE_OK || !response.ok) {
             RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000, "infer failed: %s",
                                     service_->LastError().c_str());
             return;
         }
 
-        PublishBodyPoses(results, msg->header);
-        PublishDebugImage(msg, bgr);
+        PublishBodyPoses(response.results, msg->header);
+        PublishDebugImage(msg->header, bgr, response);
     }
 
-    void PublishBodyPoses(const std::vector<VisionServiceResult>& results,
+    void PublishBodyPoses(const vision::ResultList& results,
                             const std_msgs::msg::Header& image_header) {
         body_pose::msg::BodyPoseArray out;
         out.header = image_header;
         out.poses.clear();
 
-        for (size_t i = 0; i < results.size(); ++i) {
-            const auto& r = results[i];
-            if (r.score < static_cast<float>(score_threshold_)) continue;
+        for (const auto& r : results) {
+            const auto* pose_r = std::get_if<vision::Pose>(&r);
+            if (pose_r == nullptr || pose_r->score < static_cast<float>(score_threshold_)) continue;
 
             body_pose::msg::BodyPose pose;
-            pose.bbox.x_offset = static_cast<uint32_t>(std::max(0.0f, r.x1));
-            pose.bbox.y_offset = static_cast<uint32_t>(std::max(0.0f, r.y1));
-            pose.bbox.width = static_cast<uint32_t>(std::max(0.0f, r.x2 - r.x1));
-            pose.bbox.height = static_cast<uint32_t>(std::max(0.0f, r.y2 - r.y1));
-            pose.confidence = r.score;
-            pose.track_id = r.track_id;
+            pose.bbox.x_offset = static_cast<uint32_t>(std::max(0.0f, pose_r->bbox.x1));
+            pose.bbox.y_offset = static_cast<uint32_t>(std::max(0.0f, pose_r->bbox.y1));
+            pose.bbox.width =
+                static_cast<uint32_t>(std::max(0.0f, pose_r->bbox.x2 - pose_r->bbox.x1));
+            pose.bbox.height =
+                static_cast<uint32_t>(std::max(0.0f, pose_r->bbox.y2 - pose_r->bbox.y1));
+            pose.confidence = pose_r->score;
+            pose.track_id = -1;
 
             pose.keypoints.resize(static_cast<size_t>(kNumKeypoints));
             for (int k = 0; k < kNumKeypoints; ++k) {
                 auto& kp = pose.keypoints[static_cast<size_t>(k)];
                 kp.id = static_cast<uint8_t>(k);
-                if (k < static_cast<int>(r.keypoints.size())) {
-                    kp.position.x = r.keypoints[static_cast<size_t>(k)].x;
-                    kp.position.y = r.keypoints[static_cast<size_t>(k)].y;
+                if (k < static_cast<int>(pose_r->keypoints.size())) {
+                    kp.position.x = pose_r->keypoints[static_cast<size_t>(k)].x;
+                    kp.position.y = pose_r->keypoints[static_cast<size_t>(k)].y;
                     kp.position.z = 0.0;
-                    kp.confidence =
-                        r.keypoints[static_cast<size_t>(k)].visibility;
+                    kp.confidence = pose_r->keypoints[static_cast<size_t>(k)].visibility;
                 } else {
                     kp.position.x = kp.position.y = kp.position.z = 0.0f;
                     kp.confidence = 0.0f;
@@ -198,16 +199,13 @@ class BodyPoseNode : public rclcpp::Node {
         body_poses_pub_->publish(out);
     }
 
-    void PublishDebugImage(const std_msgs::msg::Header& header, const cv::Mat& bgr) {
+    void PublishDebugImage(const std_msgs::msg::Header& header, const cv::Mat& bgr,
+                            const VisionServiceResponse& response) {
         cv::Mat out_image;
-        if (service_->Draw(bgr, &out_image) != VISION_SERVICE_OK) return;
+        if (service_->Draw(bgr, response, &out_image) != VISION_SERVICE_OK) return;
         if (out_image.empty() || out_image.rows != bgr.rows || out_image.cols != bgr.cols)
             return;
         debug_pub_->publish(body_pose::BgrToImageMsg(out_image, header, "bgr8"));
-    }
-
-    void PublishDebugImage(const sensor_msgs::msg::Image::SharedPtr& src, const cv::Mat& bgr) {
-        PublishDebugImage(src->header, bgr);
     }
 
     std::unique_ptr<VisionService> service_;

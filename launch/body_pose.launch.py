@@ -19,9 +19,15 @@ def generate_launch_description():
             "Set false when using publish_video."
         ),
     )
+    camera_id_arg = DeclareLaunchArgument("camera_id", default_value="1")
+    score_threshold_arg = DeclareLaunchArgument(
+        "score_threshold", default_value="0.25"
+    )
     return LaunchDescription(
         [
             use_camera_arg,
+            camera_id_arg,
+            score_threshold_arg,
             Node(
                 package="body_pose",
                 executable="body_pose_node",
@@ -29,7 +35,11 @@ def generate_launch_description():
                 output="screen",
                 parameters=[
                     params_file,
-                    {"use_camera": LaunchConfiguration("use_camera")},
+                    {
+                        "use_camera": LaunchConfiguration("use_camera"),
+                        "camera_id": LaunchConfiguration("camera_id"),
+                        "score_threshold": LaunchConfiguration("score_threshold"),
+                    },
                 ],
             ),
         ]
